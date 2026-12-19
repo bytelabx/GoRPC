@@ -10,10 +10,12 @@ import (
 	"reflect"
 )
 
+// Handler 负责把收到的请求通过反射调用到具体服务方法。
 type Handler struct {
-	codec codec.Codec
+	codec codec.Codec // 请求/响应体编解码器
 }
 
+// NewHandler 创建 Handler 并应用可选配置项。
 func NewHandler(s interface{}, opts ...HandleOption) (*Handler, error) {
 	h := &Handler{}
 
@@ -30,6 +32,8 @@ func NewHandler(s interface{}, opts ...HandleOption) (*Handler, error) {
 	return h, nil
 }
 
+// Process 处理一条请求：反射调用服务方法，编码结果并写回响应；
+// 出错时写回携带错误信息的响应。
 func (h *Handler) Process(conn *transport.TCPConnection, msg *protocol.Message, server interface{}) {
 
 	// log.Println("调试: ", h.server, " ", msg.Header.ServiceName, " ", msg.Header.MethodName)
@@ -68,6 +72,7 @@ func (h *Handler) Process(conn *transport.TCPConnection, msg *protocol.Message, 
 	conn.Write(resp)
 }
 
+// writeError 写回一个只带错误信息的响应帧。
 func (h *Handler) writeError(conn *transport.TCPConnection, requestID uint64, errMsg string) {
 	resp := &protocol.Message{
 		Header: &protocol.Header{
@@ -79,6 +84,8 @@ func (h *Handler) writeError(conn *transport.TCPConnection, requestID uint64, er
 	conn.Write(resp)
 }
 
+// invoke 通过反射调用服务方法。
+// 仅支持 net/rpc 风格签名：func(req *Req, reply *Resp) error。
 func (h *Handler) invoke(ctx context.Context, service interface{}, serviceName, methodName string, body []byte) (interface{}, error) {
 
 	serviceValue := reflect.ValueOf(service)

@@ -9,18 +9,21 @@ import (
 	"time"
 )
 
+// TCPClient 表示到服务端的一条 TCP 连接（客户端视角）。
+// 通过 RequestID 把响应与 pending 请求关联，支持并发发送多个请求。
 type TCPClient struct {
-	conn *TCPConnection
-	addr string
+	conn *TCPConnection // 底层连接
+	addr string         // 目标地址
 
-	writeMu sync.Mutex
-	seq     uint64
+	writeMu sync.Mutex // 串行化写操作
+	seq     uint64     // 请求序号发生器
 
-	pending sync.Map // map[uint64]*Future
+	pending sync.Map // seq -> *Future，等待响应的请求
 
-	closed int32
+	closed int32 // 原子标志：1 表示连接已关闭
 }
 
+// newTCPClient 建立到 addr 的 TCP 连接并启动读协程。
 func newTCPClient(addr string) (*TCPClient, error) {
 	rawConn, err := net.DialTimeout("tcp", addr, 5*time.Second)
 	if err != nil {
@@ -36,10 +39,13 @@ func newTCPClient(addr string) (*TCPClient, error) {
 	return c, nil
 }
 
+// nextSeq 生成下一个请求序号。
 func (c *TCPClient) nextSeq() uint64 {
 	return atomic.AddUint64(&c.seq, 1)
 }
 
+// SendAsync 异步发送请求，返回对应的 Future。
+// 写入失败时失败所有 pending 请求并关闭连接。
 func (c *TCPClient) SendAsync(msg *protocol.Message) (*Future, error) {
 	if atomic.LoadInt32(&c.closed) == 1 {
 		return nil, errors.New("connection closed")
@@ -64,6 +70,7 @@ func (c *TCPClient) SendAsync(msg *protocol.Message) (*Future, error) {
 	return future, nil
 }
 
+// readLoop 循环读取响应，按 RequestID 匹配 pending 请求并完成对应 Future。
 func (c *TCPClient) readLoop() {
 	for {
 		msg, err := c.conn.Read()
@@ -89,6 +96,7 @@ func (c *TCPClient) readLoop() {
 	}
 }
 
+// fail 幂等地关闭连接并失败所有 pending 请求。
 func (c *TCPClient) fail(err error) {
 	if !atomic.CompareAndSwapInt32(&c.closed, 0, 1) {
 		return
@@ -107,6 +115,7 @@ func (c *TCPClient) fail(err error) {
 	})
 }
 
+// Close 幂等地关闭连接。
 func (c *TCPClient) Close() error {
 	if !atomic.CompareAndSwapInt32(&c.closed, 0, 1) {
 		return nil

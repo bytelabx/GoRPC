@@ -1,3 +1,5 @@
+// Package breaker 提供熔断器，在实例故障率过高时暂时拒绝请求，
+// 一段时间后放行探测请求进入半开状态，探测成功则恢复。
 package breaker
 
 import (
@@ -6,12 +8,13 @@ import (
 	"time"
 )
 
+// State 表示熔断器当前状态。
 type State int
 
 const (
-	Closed State = iota
-	Open
-	HalfOpen
+	Closed   State = iota // 关闭状态，正常放行请求
+	Open                  // 打开状态，拒绝请求（熔断中）
+	HalfOpen              // 半开状态，仅放行一个探测请求
 )
 
 type CircuitBreaker struct {
@@ -33,6 +36,9 @@ type CircuitBreaker struct {
 	halfOpenProbe   bool // 半开状态下是否已有探测请求
 }
 
+// NewCircuitBreaker 创建熔断器。
+// windowSize 为统计窗口大小（请求次数），failureThreshold 为失败率阈值，
+// openTimeout 为熔断持续时间。
 func NewCircuitBreaker(windowSize int, failureThreshold float64, openTimeout time.Duration) *CircuitBreaker {
 	return &CircuitBreaker{
 		state:            Closed,
@@ -137,6 +143,7 @@ func (cb *CircuitBreaker) resetCounts() {
 	cb.successCount = 0
 }
 
+// State 返回熔断器当前状态。
 func (cb *CircuitBreaker) State() State {
 	cb.mu.Lock()
 	defer cb.mu.Unlock()

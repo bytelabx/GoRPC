@@ -1,3 +1,10 @@
+// Package protocol 定义 RPC 消息的帧格式与编解码。
+// 一个完整帧由 10 字节定长头 + 变长 header + 变长 body 组成：
+//
+//	Magic(2) + headerLen(4) + bodyLen(4) + header + body
+//
+// header 固定用 JSON 编码；body 的编解码类型由 Header.CodecType 决定，
+// 压缩方式由 Header.Compression 决定。
 package protocol
 
 import (
@@ -6,13 +13,17 @@ import (
 	"gorpc/internal/codec"
 )
 
+// Magic 是帧头魔数，用于快速校验数据是否为合法 RPC 帧。
 const Magic uint16 = 0x1234
 
+// Message 是一次 RPC 消息，由 Header 与 Body 组成。
 type Message struct {
 	Header *Header
 	Body   []byte
 }
 
+// Encode 将 Message 编码为二进制帧。
+// 若 Header.Compression 非空，先压缩 body；header 使用 JSON 编码。
 func Encode(msg *Message) ([]byte, error) {
 
 	if msg.Header == nil {
@@ -68,7 +79,7 @@ func DecodeBodyLen(data []byte) uint32 {
 	return binary.BigEndian.Uint32(data)
 }
 
-// DecodeBytes 从字节数组解码完整的 Message（用于粘包处理）
+// Decode 从字节数组解码完整的 Message（用于粘包处理）
 func Decode(data []byte) (*Message, error) {
 
 	if len(data) < 10 {

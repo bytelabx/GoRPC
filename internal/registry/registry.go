@@ -1,3 +1,5 @@
+// Package registry 提供基于 etcd 的服务注册与发现。
+// 服务实例注册为带租约的 key，客户端通过 watch 实时感知实例上下线。
 package registry
 
 import (
@@ -10,19 +12,21 @@ import (
 	clientv3 "go.etcd.io/etcd/client/v3"
 )
 
+// Instance 表示一个服务实例。
 type Instance struct {
-	Addr string
+	Addr string // 实例地址（ip:port）
 }
 
+// Registry 是服务注册中心客户端，维护本地服务实例缓存。
 type Registry struct {
-	client *clientv3.Client
-	prefix string
+	client *clientv3.Client // etcd 客户端
+	prefix string           // key 前缀，服务实例存放在该前缀下
 
-	mu       sync.RWMutex
+	mu       sync.RWMutex                   // 保护 services 的并发访问
 	services map[string]map[string]Instance // service -> addr -> Instance
 
-	ctx    context.Context
-	cancel context.CancelFunc
+	ctx    context.Context    // 控制 etcd 相关操作的生命周期
+	cancel context.CancelFunc // 取消 ctx，用于关闭
 }
 
 func NewRegistry(endpoints []string) (*Registry, error) {

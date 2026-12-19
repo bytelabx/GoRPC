@@ -7,20 +7,23 @@ import (
 	"sync/atomic"
 )
 
+// ErrPoolClosed 表示连接池已关闭。
 var ErrPoolClosed = errors.New("connection pool closed")
 
+// ConnectionPool 是到某个地址的连接池，按轮询复用连接。
 type ConnectionPool struct {
-	addr string
+	addr string // 目标地址
 
-	maxActive int
+	maxActive int // 最大活跃连接数
 
-	conns []*TCPClient
-	mu    sync.Mutex
+	conns []*TCPClient // 池中连接
+	mu    sync.Mutex   // 保护 conns/closed/next
 
-	closed bool
-	next   int
+	closed bool // 池是否已关闭
+	next   int  // 轮询起始下标
 }
 
+// NewConnectionPool 创建连接池；maxIdle 当前未使用，仅保留参数位。
 func NewConnectionPool(addr string, maxIdle, maxActive int) *ConnectionPool {
 	return &ConnectionPool{
 		addr:      addr,
@@ -29,6 +32,7 @@ func NewConnectionPool(addr string, maxIdle, maxActive int) *ConnectionPool {
 	}
 }
 
+// Acquire 获取一个可用连接：优先复用，未满则新建，死亡连接会被剔除。
 func (p *ConnectionPool) Acquire(ctx context.Context) (*TCPClient, error) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
@@ -74,6 +78,7 @@ func (p *ConnectionPool) Acquire(ctx context.Context) (*TCPClient, error) {
 	return conn, nil
 }
 
+// Close 关闭连接池并关闭其中所有连接。
 func (p *ConnectionPool) Close() {
 	p.mu.Lock()
 	defer p.mu.Unlock()
